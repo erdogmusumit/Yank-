@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8"><title>YANKI: Zaman Döngüsü</title>
+<meta name="claude:search" content="Yankı, zaman döngüsü temalı bir bulmaca ve gizlilik oyunu. Her denemende hareketin kaydedilir ve hayaletin olarak tekrar oynar; hayaletlerinle plakalara basıp kapıları açar, devriye gezen muhafızlardan saklanarak çıkışa ulaşırsın. Neon, karanlık, dokunmatik uyumlu.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#070b14;--tx:#e8eef7;--mut:#8da0b8;--card:#121b2b;--rl:#2b3e5c;--ac:#4cc9f0;--red:#ff4d6d;--grn:#5fffa0;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:dark}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden;touch-action:none;user-select:none}
+#hud{display:flex;gap:14px;padding:8px 12px;align-items:center;font-size:12px;color:var(--mut)}#hud b{display:block;color:var(--tx);font-size:15px}
+#tb{flex:1}#tb i{display:block;height:8px;border-radius:4px;background:#1a2640;overflow:hidden}#tu{display:block;height:100%;width:100%;background:var(--ac)}
+#st{flex:1;min-height:0;position:relative}canvas{position:absolute;inset:0;width:100%;height:100%}
+#tip{position:absolute;left:0;right:0;bottom:6px;text-align:center;font-size:12px;color:var(--mut);padding:0 12px;pointer-events:none}
+#bar{display:flex;gap:8px;padding:8px 12px}
+button{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--rl);border-radius:10px;padding:10px 12px;cursor:pointer}#end{flex:1;border-color:var(--ac)}
+#js{position:fixed;width:80px;height:80px;border-radius:50%;border:2px solid rgba(255,255,255,.4);display:none;pointer-events:none}
+#m{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.65);padding:14px;z-index:5}
+.card{background:var(--card);border-radius:16px;padding:16px;max-width:440px;width:100%;max-height:90%;overflow-y:auto;box-sizing:border-box}
+.card h2{margin:2px 0 8px;font-size:20px}.fine{color:var(--mut);font-size:12px}
+.go{width:100%;background:var(--ac);color:#001018;border:0;font-weight:700;padding:12px;margin-top:6px}
+.lvb{display:flex;justify-content:space-between;width:100%;margin-top:6px}.lvb:disabled{opacity:.4}
+</style></head><body>
+<div id="hud"><div>Seviye<b id="lv"></b></div><div>Deneme<b id="at"></b></div><div>Yankı<b id="gh"></b></div><div id="tb"><i><u id="tu"></u></i></div></div>
+<div id="st"><canvas id="c"></canvas><div id="tip"></div></div>
+<div id="bar"><button id="end">↻ Döngüyü Bitir</button><button id="rst">⟲ Sıfırla</button><button id="mn">☰</button></div>
+<div id="js"></div><div id="m"></div>
+<script>
+const $=i=>document.getElementById(i),cv=$("c"),X=cv.getContext("2d"),M=$("m"),TL=18,HZ=30,MG=5;
+const CO={a:"#ffcc33",b:"#ff5fd2",c:"#5fffa0"},GC=["#ff7a59","#c77dff","#ffd166","#4cc9f0","#f72585"];
+const LV=[
+{n:"İlk Yankı",tip:"Plakaya git, “Döngüyü Bitir”e bas. Hayaletin plakada kalır ve kapıyı açar.",par:2,g:[],m:["############","#E.........#","#..........#","#####AA#####","#..........#","#..a.......#","#..........#","#..........#","#S.........#","############"]},
+{n:"Çifte Kapı",tip:"İkinci plaka ilk kapının arkasında. Hayaletler sırayla yol açar.",par:3,g:[],m:["############","#E.........#","#####BB#####","#.b........#","#####AA#####","#.a........#","#..........#","#S.........#","############"]},
+{n:"Nöbetçi",tip:"Kırmızı koni muhafızın görüş alanı. Koniye girince yakalanma sayacı dolar.",par:3,g:[{p:[[2.5,6.5],[9.5,6.5]],s:2,o:7}],m:["############","#E.........#","#####AA#####","#..........#","#.#......#.#","#.a........#","#..........#","#..........#","#S.........#","############"]},
+{n:"İki Ağırlık",tip:"Aynı renkli plakaların hepsine aynı anda basılmalı: iki hayalet gerek.",par:4,g:[{p:[[3.5,5.5],[8.5,5.5]],s:2.4,o:0}],m:["############","#E.........#","#####AA#####","#a........a#","#..........#","#..........#","#..........#","#..........#","#S.........#","############"]},
+{n:"Büyük Soygun",tip:"Dört hayalet, iki kapı, iki muhafız. Sırayla kur.",par:5,g:[{p:[[2.5,6.5],[9.5,6.5]],s:2.2,o:3},{p:[[2.5,3.5],[9.5,3.5]],s:2,o:0}],m:["############","#E.........#","#####CC#####","#..........#","#c........c#","#####AA#####","#..........#","#a........a#","#S.........#","############"]}];
+let li=0,G,W,H,pl,gh,cur,gs,open,K={},stick=[0,0],T=0,acc=0,last=0,att=1,rec=[],P={x:0,y:0},ex,st=[0,0,0,0,0],paused=1,flash=0,A=null,ts=1,ox=0,oy=0,dp=1;
+try{st=JSON.parse(localStorage.getItem("yanki"))||st}catch(e){}
+function bp(f,d){try{A=A||new AudioContext();const o=A.createOscillator(),g=A.createGain();o.frequency.value=f;g.gain.value=.05;o.connect(g);g.connect(A.destination);o.start();o.stop(A.currentTime+d)}catch(e){}}
+function load(i){li=i;const L=LV[i];G=L.m.map(r=>r.split(""));H=G.length;W=G[0].length;pl=[];gh=[];gs=L.g.map(g=>({...g,det:0,x:0,y:0,f:0}));open={};
+for(let y=0;y<H;y++)for(let x=0;x<W;x++){const c=G[y][x];if(c=="S"){P0=[x+.5,y+.5];G[y][x]="."}if(c=="E")ex=[x,y];if(/[abc]/.test(c)){pl.push({x:x+.5,y:y+.5,k:c,on:0});G[y][x]="."}}
+att=1;$("tip").textContent=L.tip;rr();M.style.display="none";paused=0}
+let P0=[1.5,1.5];
+function rr(){T=0;acc=0;rec=[];P.x=P0[0];P.y=P0[1];gs.forEach(g=>g.det=0);upd(0);hud()}
+function hud(){$("lv").textContent=(li+1)+" · "+LV[li].n;$("at").textContent=att;$("gh").textContent=gh.length+"/"+MG}
+function solid(x,y){const tx=Math.floor(x),ty=Math.floor(y);if(tx<0||ty<0||tx>=W||ty>=H)return 1;const c=G[ty][tx];if(c=="#")return 1;if(/[ABC]/.test(c))return !open[c.toLowerCase()];return 0}
+function gp(g,t){const p=g.p;let L=0;const sg=[];for(let i=0;i<p.length-1;i++){const l=Math.hypot(p[i+1][0]-p[i][0],p[i+1][1]-p[i][1]);sg.push(l);L+=l}
+let d=(t*g.s+g.o)%(2*L);if(d>L)d=2*L-d;for(let i=0;i<sg.length;i++){if(d<=sg[i]||i==sg.length-1){const k=Math.min(1,d/sg[i]);return[p[i][0]+(p[i+1][0]-p[i][0])*k,p[i][1]+(p[i+1][1]-p[i][1])*k]}d-=sg[i]}}
+function ray(x,y,a,m){const c=Math.cos(a),s=Math.sin(a);for(let d=0;d<m;d+=.12)if(solid(x+c*d,y+s*d))return d;return m}
+function ents(){const e=[[P.x,P.y]];for(const g of gh){const i=Math.min(g.length/2-1,Math.floor(T*HZ));e.push([g[i*2],g[i*2+1]])}return e}
+function upd(dt){const e=ents();for(const p of pl)p.on=e.some(q=>Math.hypot(q[0]-p.x,q[1]-p.y)<.6);
+for(const k of "abc"){const a=pl.filter(p=>p.k==k);open[k]=a.length>0&&a.every(p=>p.on)}
+for(const g of gs){const a=gp(g,T),b=gp(g,T+.1);g.x=a[0];g.y=a[1];g.f=Math.atan2(b[1]-a[1],b[0]-a[0])}}
+function seen(g){const dx=P.x-g.x,dy=P.y-g.y,d=Math.hypot(dx,dy);if(d>5)return 0;let da=Math.atan2(dy,dx)-g.f;da=Math.atan2(Math.sin(da),Math.cos(da));return Math.abs(da)<.6&&ray(g.x,g.y,Math.atan2(dy,dx),d)>=d-.2}
+function endA(why,w){if(rec.length>=30){gh.push(rec.slice());if(gh.length>MG)gh.shift()}att++;rr();bp(why=="Yakalandın"?140:300,.2);$("tip").textContent=why+" · yankın kaydedildi."}
+function win(){paused=1;const s=att<=LV[li].par?3:att<=LV[li].par+2?2:1;st[li]=Math.max(st[li]||0,s);try{localStorage.setItem("yanki",JSON.stringify(st))}catch(e){}bp(700,.25);
+M.style.display="flex";M.innerHTML=`<div class=card><h2>Soygun tamam! ${"★".repeat(s)}${"☆".repeat(3-s)}</h2><p>${att} denemede çıktın (hedef: ${LV[li].par}).</p>${li<LV.length-1?`<button class=go id=nx>Sonraki Seviye</button>`:`<p>🏆 Tüm seviyeleri bitirdin!</p>`}<button class="lvb" id=rp>Tekrar Oyna</button></div>`;
+if($("nx"))$("nx").onclick=()=>load(li+1);$("rp").onclick=()=>load(li)}
+function menu(){paused=1;M.style.display="flex";M.innerHTML=`<div class=card><h2>👻 YANKI</h2><p>Bir soygun, 18 saniye ve sonsuz döngü. Her denemen kaydedilir; bir sonraki denemede <b>hayaletin</b> olarak aynı hareketi yapar. Hayaletlerinle plakalara bas, kapıları aç, muhafızlara yakalanmadan çıkışa (yeşil) ulaş.</p><p class=fine>Sol/sağ sürükle ya da WASD ile hareket et. “Döngüyü Bitir” deneme biter ve hayaletin bulunduğu yerde kalır.</p>${LV.map((l,i)=>`<button class=lvb data-i=${i} ${i>0&&!st[i-1]?"disabled":""}><span>${i+1} · ${l.n}</span><span>${"★".repeat(st[i]||0)}${"☆".repeat(3-(st[i]||0))}</span></button>`).join("")}</div>`;
+M.querySelectorAll("[data-i]").forEach(b=>b.onclick=()=>load(+b.dataset.i))}
+function step(){const dt=1/HZ;let mx=stick[0],my=stick[1];if(K.d||K.ArrowRight)mx++;if(K.a||K.ArrowLeft)mx--;if(K.s||K.ArrowDown)my++;if(K.w||K.ArrowUp)my--;
+const l=Math.hypot(mx,my);if(l>.08){if(l>1){mx/=l;my/=l}const v=4.2*dt,r=.28,ok=(x,y)=>!(solid(x-r,y-r)||solid(x+r,y-r)||solid(x-r,y+r)||solid(x+r,y+r));if(ok(P.x+mx*v,P.y))P.x+=mx*v;if(ok(P.x,P.y+my*v))P.y+=my*v}
+rec.push(P.x,P.y);T+=dt;upd(dt);
+for(const g of gs){if(seen(g))g.det+=dt/.7;else g.det=Math.max(0,g.det-dt*1.5);if(g.det>=1){endA("Yakalandın");return}}
+if(Math.floor(P.x)==ex[0]&&Math.floor(P.y)==ex[1]){win();return}if(T>=TL)endA("Süre doldu")}
+function rs(){const r=$("st").getBoundingClientRect();dp=devicePixelRatio||1;cv.width=r.width*dp;cv.height=r.height*dp}
+function draw(){const cw=cv.width/dp,ch=cv.height/dp;X.setTransform(dp,0,0,dp,0,0);X.fillStyle="#070b14";X.fillRect(0,0,cw,ch);if(!G)return;
+ts=Math.min(cw/W,(ch-10)/H);ox=(cw-W*ts)/2;oy=(ch-H*ts)/2;X.translate(ox,oy);
+for(let y=0;y<H;y++)for(let x=0;x<W;x++){const c=G[y][x];if(c=="#"){X.fillStyle="#1b2a47";X.fillRect(x*ts,y*ts,ts,ts);X.strokeStyle="#2f4672";X.strokeRect(x*ts+.5,y*ts+.5,ts-1,ts-1)}
+else{X.fillStyle=(x+y)%2?"#0c1424":"#0e1729";X.fillRect(x*ts,y*ts,ts,ts);
+if(/[ABC]/.test(c)){const o=open[c.toLowerCase()],k=CO[c.toLowerCase()];X.globalAlpha=o?.15:.9;X.fillStyle=k;X.fillRect(x*ts+2,y*ts+ts*.3,ts-4,ts*.4);X.globalAlpha=1}}}
+X.fillStyle="#5fffa0";X.globalAlpha=.35+.25*Math.sin(performance.now()/300);X.fillRect(ex[0]*ts,ex[1]*ts,ts,ts);X.globalAlpha=1;
+for(const p of pl){X.strokeStyle=CO[p.k];X.lineWidth=3;X.beginPath();X.arc(p.x*ts,p.y*ts,ts*.32,0,7);X.stroke();if(p.on){X.fillStyle=CO[p.k];X.globalAlpha=.6;X.fill();X.globalAlpha=1}}
+gh.forEach((g,n)=>{const i=Math.min(g.length/2-1,Math.floor(T*HZ)),c=GC[n%5];X.strokeStyle=c;X.globalAlpha=.3;X.lineWidth=2;X.beginPath();for(let k=Math.max(0,i-40);k<=i;k++)X.lineTo(g[k*2]*ts,g[k*2+1]*ts);X.stroke();X.globalAlpha=.65;X.fillStyle=c;X.beginPath();X.arc(g[i*2]*ts,g[i*2+1]*ts,ts*.28,0,7);X.fill();X.globalAlpha=1});
+for(const g of gs){X.fillStyle=`rgba(255,77,109,${.12+.35*g.det})`;X.beginPath();X.moveTo(g.x*ts,g.y*ts);for(let k=0;k<=16;k++){const a=g.f-.6+1.2*k/16,d=ray(g.x,g.y,a,5);X.lineTo((g.x+Math.cos(a)*d)*ts,(g.y+Math.sin(a)*d)*ts)}X.fill();
+X.fillStyle="#ff4d6d";X.beginPath();X.arc(g.x*ts,g.y*ts,ts*.3,0,7);X.fill();X.fillStyle="#fff";X.fillRect((g.x-.4)*ts,(g.y-.6)*ts,.8*ts*g.det,3)}
+X.shadowColor="#4cc9f0";X.shadowBlur=14;X.fillStyle="#4cc9f0";X.beginPath();X.arc(P.x*ts,P.y*ts,ts*.28,0,7);X.fill();X.shadowBlur=0;
+$("tu").style.width=(100-T/TL*100)+"%";$("tu").style.background=T>TL-4?"#ff4d6d":"#4cc9f0"}
+function loop(n){const dt=Math.min(.1,(n-last)/1000||0);last=n;if(!paused){acc+=dt;while(acc>=1/HZ&&!paused){acc-=1/HZ;step()}}draw();requestAnimationFrame(loop)}
+let sid=null,so=null;
+cv.addEventListener("pointerdown",e=>{if(sid!=null)return;sid=e.pointerId;so=[e.clientX,e.clientY];const j=$("js");j.style.display="block";j.style.left=so[0]-40+"px";j.style.top=so[1]-40+"px"});
+cv.addEventListener("pointermove",e=>{if(e.pointerId==sid)stick=[Math.max(-1,Math.min(1,(e.clientX-so[0])/40)),Math.max(-1,Math.min(1,(e.clientY-so[1])/40))]});
+const up=e=>{if(e.pointerId==sid){sid=null;stick=[0,0];$("js").style.display="none"}};cv.addEventListener("pointerup",up);cv.addEventListener("pointercancel",up);
+addEventListener("keydown",e=>{K[e.key.length>1?e.key:e.key.toLowerCase()]=1;if(e.key=="Enter"&&!paused)endA("Döngü bitti")});addEventListener("keyup",e=>K[e.key.length>1?e.key:e.key.toLowerCase()]=0);
+$("end").onclick=()=>{if(!paused)endA("Döngü bitti")};$("rst").onclick=()=>{if(G&&!paused){gh=[];att=1;rr()}};$("mn").onclick=menu;
+addEventListener("resize",rs);rs();menu();requestAnimationFrame(loop);
+</script></body></html>
